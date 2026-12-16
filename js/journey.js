@@ -154,6 +154,25 @@
 
     function isActive() { return page.classList.contains('journey-active'); }
 
+    // ── memory: keep only the pages that can be seen ──
+    // Each page is a full-screen photo on its own GPU layer. Left stacked,
+    // all 17 pile up by the last page; on phones the redraw when the
+    // keyboard opens then runs out of memory and Safari reloads the whole
+    // site. Only the current page, the one beneath it (revealed by "back")
+    // and a card that is moving in stay rendered.
+    const heroWrap = document.getElementById('j-hero-wrap');
+    function heroTweens() {
+      return gsap.getTweensOf([document.getElementById('j-bg'), document.getElementById('j-fg')]);
+    }
+    function keepPages(keep) {
+      pages.forEach(function (p, i) { p.style.display = keep.indexOf(i) >= 0 ? '' : 'none'; });
+    }
+    function showHero(on) {
+      if (!heroWrap) return;
+      heroWrap.style.visibility = on ? '' : 'hidden';
+      heroTweens().forEach(function (t) { on ? t.resume() : t.pause(); });
+    }
+
     // ── progress bar + step counter ──
     function updateChrome() {
       if (index < 0) {
@@ -253,6 +272,7 @@
 
       if (dir === 'next') {
         const incoming = pages[nextIndex];
+        keepPages([index, nextIndex]);
         zTop += 1;
         incoming.style.zIndex = String(zTop);
         // y:0 neutralizes the px value GSAP parses from the CSS transform
@@ -268,6 +288,8 @@
           onComplete: function () {
             index = nextIndex;
             animating = false;
+            keepPages([index - 1, index]);
+            if (index === 0) showHero(false);
             updateChrome();
             syncMotion();
             afterSettle(index);
@@ -275,6 +297,7 @@
         });
       } else { // prev — slide current card back down to reveal the one beneath
         const outgoing = pages[index];
+        if (nextIndex < 0) showHero(true);
         gsap.to(outgoing, {
           yPercent: 100,
           scale: 0.96,
@@ -284,6 +307,7 @@
             index = nextIndex;
             animating = false;
             if (index < 0) page.style.overflow = ''; // back at hero → native scroll
+            keepPages([index - 1, index]);
             updateChrome();
             syncMotion();
           }
@@ -480,6 +504,8 @@
       if (motionStop) motionStop();
 
       gsap.set(pages, { y: 0, yPercent: 100, scale: 1 });
+      keepPages([]);
+      showHero(true);
       pages.forEach(function (p) {
         p.style.zIndex = '';
         // Clear any leftover background drift / parallax offsets
