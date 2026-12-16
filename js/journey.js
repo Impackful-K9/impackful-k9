@@ -304,6 +304,7 @@
 
     function back() {
       if (index <= -1 || animating) return;
+      if (typing()) return;                                 // never leave while typing
       goTo(index - 1, 'prev');
     }
 
@@ -339,13 +340,24 @@
     }, { passive: false });
 
     // ── input: touch swipe ──
+    // Typing must never turn the deck. On phones, tapping a field opens the
+    // keyboard and shifts the viewport, so a plain tap on the name or email
+    // box can read as a long downward swipe and send the visitor back.
+    function inForm(el) {
+      return !!(el && el.closest && el.closest('form, input, textarea, select'));
+    }
+    function typing() {
+      const a = document.activeElement;
+      return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+    }
+
     page.addEventListener('touchstart', function (e) {
       if (!isActive()) return;
-      touchY = e.touches[0].clientY;
+      touchY = inForm(e.target) || typing() ? null : e.touches[0].clientY;
     }, { passive: true });
 
     page.addEventListener('touchend', function (e) {
-      if (!isActive() || touchY == null) return;
+      if (!isActive() || touchY == null || typing()) { touchY = null; return; }
       const dy = e.changedTouches[0].clientY - touchY;
       touchY = null;
       if (Math.abs(dy) < 46) return;
